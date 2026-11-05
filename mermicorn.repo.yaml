@@ -1,3 +1,15 @@
+schema_version: "1.0"
+id: mermicorn-token-saver
+display_name: Mermicorn Token Saver
+owner: cherry
+lane: ai-core
+visibility: public
+purpose:
+  problem: Reduce token and tool-output waste in AI agent workflows while tracking cost per successful task.
+  audience:
+    - Cherry
+    - operators building inside the Grove
+
 name: mermicorn-token-saver
 role: control_plane
 domain: token_efficiency
