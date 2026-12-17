@@ -31,6 +31,26 @@ mts session-demo --tool Bash --repeats 6
 mts mcp          # stdio MCP server
 ```
 
+## Connector bridge
+
+`mermicorn_token_saver.connector_bridge` is a read-only bridge to the
+constellation connectors (Supabase, Stripe, Linear, GitHub, Vercel, Sentry,
+Neon, Postman). Every read returns a receipt carrying a SHA-256 content
+digest; material is never stored.
+
+```python
+from mermicorn_token_saver.connector_bridge import execute_read
+
+result = execute_read("github-repos", input={"repo": "GlacierEQ/monolith"})
+result.result_state          # "success" or "error"
+result.data["status"]        # degraded when credentials are absent
+result.receipt["material_sha256"]
+```
+
+Adapters use only the standard library and degrade gracefully without
+credentials. External writes require source-bound authorization and are
+not exposed by this bridge.
+
 ## MCP tools
 
 `diagnose_text` · `compact_cli` · `index_symbols` · `find_symbol` · `session_record_tool` · `session_check`
