@@ -1,0 +1,175 @@
+{
+  "connectors": [
+    {
+      "auth": "api_key",
+      "category": "database",
+      "degraded_without_credentials": true,
+      "display_name": "Supabase Health",
+      "endpoint": "https://api.supabase.com/v1/projects/{project_id}/health",
+      "id": "supabase-health",
+      "kind": "read-only",
+      "read_fields": [
+        "project_id",
+        "status",
+        "uptime"
+      ],
+      "requires_credentials": false
+    },
+    {
+      "auth": "secret_key",
+      "category": "commerce",
+      "degraded_without_credentials": true,
+      "display_name": "Stripe Checkout Sessions",
+      "endpoint": "https://api.stripe.com/v1/checkout/sessions",
+      "id": "stripe-checkout-sessions",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "customer",
+        "amount_total",
+        "status",
+        "payment_status"
+      ],
+      "requires_credentials": true
+    },
+    {
+      "auth": "api_key",
+      "category": "project-management",
+      "degraded_without_credentials": true,
+      "display_name": "Linear Issues",
+      "endpoint": "https://api.linear.app/graphql",
+      "id": "linear-issues",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "identifier",
+        "title",
+        "status",
+        "priority"
+      ],
+      "requires_credentials": true
+    },
+    {
+      "auth": "token",
+      "category": "source-control",
+      "degraded_without_credentials": false,
+      "display_name": "GitHub Repositories",
+      "endpoint": "https://api.github.com/user/repos",
+      "id": "github-repos",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "full_name",
+        "description",
+        "private",
+        "default_branch"
+      ],
+      "requires_credentials": false
+    },
+    {
+      "auth": "token",
+      "category": "hosting",
+      "degraded_without_credentials": true,
+      "display_name": "Vercel Deployments",
+      "endpoint": "https://api.vercel.com/v6/deployments",
+      "id": "vercel-deployments",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "url",
+        "state",
+        "created_at",
+        "target"
+      ],
+      "requires_credentials": true
+    },
+    {
+      "auth": "dsn",
+      "category": "observability",
+      "degraded_without_credentials": true,
+      "display_name": "Sentry Issues",
+      "endpoint": "https://sentry.io/api/0/issues/",
+      "id": "sentry-issues",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "title",
+        "level",
+        "count",
+        "last_seen"
+      ],
+      "requires_credentials": true
+    },
+    {
+      "auth": "api_key",
+      "category": "database",
+      "degraded_without_credentials": true,
+      "display_name": "Neon Projects",
+      "endpoint": "https://console.neon.tech/api/v2/projects",
+      "id": "neon-projects",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "name",
+        "cloud_provider",
+        "region",
+        "status"
+      ],
+      "requires_credentials": true
+    },
+    {
+      "auth": "api_key",
+      "category": "api-development",
+      "degraded_without_credentials": true,
+      "display_name": "Postman Collections",
+      "endpoint": "https://api.postman.com/collections",
+      "id": "postman-collections",
+      "kind": "read-only",
+      "read_fields": [
+        "id",
+        "name",
+        "description",
+        "updated_at"
+      ],
+      "requires_credentials": true
+    }
+  ],
+  "description": "Read-only connector bridge for mermicorn-token-saver: every connector read returns a content-digest receipt and never stores material.",
+  "id": "mermicorn-token-saver",
+  "name": "Mermicorn Token Saver",
+  "profiles": {
+    "default": {
+      "connectors": [
+        "supabase-health",
+        "github-repos",
+        "stripe-checkout-sessions"
+      ],
+      "description": "Core read-only connectors for daily operations"
+    },
+    "observability": {
+      "connectors": [
+        "sentry-issues",
+        "vercel-deployments",
+        "neon-projects",
+        "supabase-health"
+      ],
+      "description": "Observability read-only connectors for monitoring"
+    },
+    "operations": {
+      "connectors": [
+        "supabase-health",
+        "stripe-checkout-sessions",
+        "linear-issues",
+        "vercel-deployments",
+        "sentry-issues"
+      ],
+      "description": "Operational read-only connectors for incident response"
+    }
+  },
+  "schema_version": "1.0",
+  "security_rules": {
+    "bridge_receipt_required": true,
+    "credentials_in_source": false,
+    "external_write_requires_source_bound_authorization": true
+  }
+}
