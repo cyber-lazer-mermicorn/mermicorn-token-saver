@@ -52,7 +52,10 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "text": {"type": "string"},
-                "tool": {"type": "string", "enum": ["git", "pytest", "npm", "cargo", "docker", "generic"]},
+                "tool": {
+                    "type": "string",
+                    "enum": ["git", "pytest", "npm", "cargo", "docker", "generic"],
+                },
             },
             "required": ["text"],
         },

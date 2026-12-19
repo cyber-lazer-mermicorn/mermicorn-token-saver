@@ -11,14 +11,17 @@ from . import __version__
 from .apply import apply_cli_text, apply_file, apply_symbol_slice
 from .doctor import diagnose_session, diagnose_text
 from .index.symbols import index_path, index_source, index_tree
-from .processors.cli import compact_cli, detect_tool
-from .receipts import make_estimated
+from .processors.cli import detect_tool
 from .session import SessionTracker
 from .strategy import recommend
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
-    text = Path(args.file).read_text(encoding="utf-8", errors="replace") if args.file else sys.stdin.read()
+    text = (
+        Path(args.file).read_text(encoding="utf-8", errors="replace")
+        if args.file
+        else sys.stdin.read()
+    )
     lines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
     d = diagnose_text(text, path_hint=args.file or "<stdin>", line_count=lines)
     recs = recommend(d)
@@ -50,7 +53,11 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 
 
 def cmd_compact(args: argparse.Namespace) -> int:
-    text = Path(args.file).read_text(encoding="utf-8", errors="replace") if args.file else sys.stdin.read()
+    text = (
+        Path(args.file).read_text(encoding="utf-8", errors="replace")
+        if args.file
+        else sys.stdin.read()
+    )
     tool = args.tool or detect_tool(args.command or text)
     res = apply_cli_text(text, tool=tool, command=args.command or "")
     if args.receipt and res.receipt:
@@ -96,7 +103,11 @@ def cmd_index(args: argparse.Namespace) -> int:
 
 
 def cmd_symbol(args: argparse.Namespace) -> int:
-    text = Path(args.file).read_text(encoding="utf-8", errors="replace") if args.file else sys.stdin.read()
+    text = (
+        Path(args.file).read_text(encoding="utf-8", errors="replace")
+        if args.file
+        else sys.stdin.read()
+    )
     path = args.file or "<stdin>"
     res = apply_symbol_slice(text, path=path, symbol_name=args.name)
     if args.receipt and res.receipt:
@@ -122,7 +133,9 @@ def cmd_session_demo(args: argparse.Namespace) -> int:
     for i in range(args.repeats):
         t.record_tool(args.tool, tokens_est=args.tokens)
     d = diagnose_session(t)
-    print(json.dumps({"tracker": t.to_dict(), "diagnosis_waste": d.total_estimated_waste}, indent=2))
+    print(
+        json.dumps({"tracker": t.to_dict(), "diagnosis_waste": d.total_estimated_waste}, indent=2)
+    )
     return 0
 
 

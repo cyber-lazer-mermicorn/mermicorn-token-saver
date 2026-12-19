@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from mermicorn_token_saver.doctor import diagnose_text, WasteKind
+from mermicorn_token_saver.doctor import WasteKind, diagnose_text
 from mermicorn_token_saver.processors.cli import compact_cli, detect_tool
-from mermicorn_token_saver.strategy import recommend, Action
-from mermicorn_token_saver.receipts import make_estimated, cost_per_successful_task
+from mermicorn_token_saver.receipts import cost_per_successful_task, make_estimated
+from mermicorn_token_saver.strategy import Action, recommend
 
 
 def test_verbose_cli_detected():
@@ -55,7 +55,7 @@ def test_detect_tool():
 
 
 def test_strategy_routes_full_file():
-    from mermicorn_token_saver.doctor import Finding, Diagnosis, WasteKind
+    from mermicorn_token_saver.doctor import Diagnosis, Finding, WasteKind
 
     d = Diagnosis()
     d.add(

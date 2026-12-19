@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from mermicorn_token_saver.apply import apply_cli_text, apply_symbol_slice
-from mermicorn_token_saver.doctor import diagnose_session, diagnose_text, WasteKind
+from mermicorn_token_saver.doctor import WasteKind, diagnose_session, diagnose_text
 from mermicorn_token_saver.index.symbols import index_source
-from mermicorn_token_saver.processors.cli import compact_cli, detect_tool
-from mermicorn_token_saver.receipts import make_estimated, cost_per_successful_task
-from mermicorn_token_saver.session import SessionTracker
-from mermicorn_token_saver.strategy import recommend, Action
 from mermicorn_token_saver.mcp.server import handle
-
+from mermicorn_token_saver.processors.cli import compact_cli, detect_tool
+from mermicorn_token_saver.receipts import cost_per_successful_task, make_estimated
+from mermicorn_token_saver.session import SessionTracker
+from mermicorn_token_saver.strategy import Action, recommend
 
 SAMPLE = '''
 """mod"""
@@ -92,14 +91,12 @@ def test_mcp_tools_list_and_diagnose():
     assert "find_symbol" in names
     assert "compact_cli" in names
 
-    resp2 = handle(
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {"name": "index_symbols", "arguments": {"source": SAMPLE, "path": "s.py"}},
-        }
-    )
+    resp2 = handle({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "index_symbols", "arguments": {"source": SAMPLE, "path": "s.py"}},
+    })
     assert resp2 is not None
     assert resp2["result"]["isError"] is False
 

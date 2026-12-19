@@ -128,7 +128,9 @@ def compact_generic_log(text: str) -> str:
 
     def pred(ln: str) -> bool:
         low = ln.lower()
-        if any(k in low for k in ("error", "exception", "traceback", "fatal", "failed", "critical")):
+        if any(
+            k in low for k in ("error", "exception", "traceback", "fatal", "failed", "critical")
+        ):
             return True
         if ln.strip().startswith("E ") or "AssertionError" in ln:
             return True

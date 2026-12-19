@@ -80,7 +80,9 @@ class SessionTracker:
         counts = Counter(e.name for e in tool_events)
         for name, n in counts.items():
             if n >= self.repeat_threshold * 2:
-                if any(f.tool_name == name and f.consecutive >= self.repeat_threshold for f in findings):
+                if any(
+                    f.tool_name == name and f.consecutive >= self.repeat_threshold for f in findings
+                ):
                     continue
                 waste = sum(e.tokens_est for e in tool_events if e.name == name)
                 findings.append(

@@ -13,7 +13,13 @@ authors = [{ name = "Cyber Lazer Mermicorn / Cherry" }]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.9",
+    "mypy>=1.11",
+    "pre-commit>=3.8",
+]
 
 [project.scripts]
 mts = "mermicorn_token_saver.cli:main"
@@ -25,3 +31,29 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "-q --cov=src/mermicorn_token_saver --cov-report=term-missing"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C4", "UP", "PIE", "PERF", "RUF", "S"]
+ignore = ["E501", "B008", "S101"]
+fixable = ["E", "F", "I", "B"]
+unfixable = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mermicorn_token_saver"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+preview = true
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+disallow_untyped_defs = true

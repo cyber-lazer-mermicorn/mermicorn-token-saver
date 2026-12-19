@@ -12,7 +12,7 @@ from .doctor import Diagnosis, diagnose_text, rule_symbol_available
 from .index.symbols import index_source
 from .processors.cli import compact_cli, detect_tool
 from .receipts import Receipt, estimate_tokens, make_estimated
-from .strategy import Action, Recommendation, recommend
+from .strategy import Recommendation, recommend
 
 
 @dataclass
