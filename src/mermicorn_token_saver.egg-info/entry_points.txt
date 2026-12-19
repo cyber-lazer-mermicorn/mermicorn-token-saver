@@ -1,0 +1,3 @@
+[console_scripts]
+mermicorn-token-saver = mermicorn_token_saver.cli:main
+mts = mermicorn_token_saver.cli:main
