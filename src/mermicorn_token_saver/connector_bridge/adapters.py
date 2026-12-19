@@ -102,10 +102,12 @@ def _auth_headers(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, str
         if entry.id == "linear-issues":
             # Linear personal API keys are sent without the OAuth Bearer prefix.
             headers["Authorization"] = token
+        elif entry.id == "postman-collections":
+            headers["X-API-Key"] = token
         elif entry.auth == "api_key" or entry.auth == "secret_key":
             headers["Authorization"] = f"Bearer {token}"
         elif entry.auth == "token":
-            scheme = "Bearer" if entry.id == "vercel-deployments" else "token"
+            scheme = "Bearer" if entry.id in {"vercel-deployments", "sentry-issues"} else "token"
             headers["Authorization"] = f"{scheme} {token}"
         elif entry.auth == "dsn":
             headers["X-Sentry-Auth"] = f"Sentry sentry_key={token}"
@@ -117,6 +119,7 @@ _CREDENTIAL_KEYS = {
     "secret_key": "secret_key",
     "token": "token",
     "dsn": "dsn",
+    "access_key": "access_key",
 }
 
 
@@ -271,14 +274,16 @@ def _vercel_deployments(entry: ConnectorEntry, input: dict[str, Any]) -> dict[st
 
 
 def _sentry_issues(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, Any]:
-    dsn = input.get("dsn")
-    if not dsn:
+    if not input.get("token"):
         return {
             "connector": "sentry-issues",
             "status": "degraded",
-            "reason": "missing credentials",
+            "reason": "missing bearer token (DSN is not read authorization)",
             "issues": [],
         }
+    organization = input.get("organization_id_or_slug")
+    if not isinstance(organization, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", organization):
+        raise AdapterError("missing or invalid Sentry organization")
     url = _build_url(entry, input)
     status, _headers, body = _fetch(
         url, headers=_auth_headers(entry, input)

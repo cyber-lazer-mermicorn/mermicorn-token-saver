@@ -84,11 +84,11 @@
       "requires_credentials": true
     },
     {
-      "auth": "dsn",
+      "auth": "token",
       "category": "observability",
       "degraded_without_credentials": true,
       "display_name": "Sentry Issues",
-      "endpoint": "https://sentry.io/api/0/issues/",
+      "endpoint": "https://sentry.io/api/0/organizations/{organization_id_or_slug}/issues/",
       "id": "sentry-issues",
       "kind": "read-only",
       "read_fields": [

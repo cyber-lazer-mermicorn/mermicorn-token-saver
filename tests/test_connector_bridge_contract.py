@@ -195,12 +195,44 @@ def test_unicode_digest_format_is_explicit_and_order_independent():
     ("linear-issues", {"api_key": "synthetic"}, "Authorization", "synthetic"),
     ("github-repos", {"token": "synthetic"}, "Authorization", "token synthetic"),
     ("vercel-deployments", {"token": "synthetic"}, "Authorization", "Bearer synthetic"),
-    ("sentry-issues", {"dsn": "synthetic"}, "X-Sentry-Auth", "Sentry sentry_key=synthetic"),
+    ("sentry-issues", {"token": "synthetic"}, "Authorization", "Bearer synthetic"),
     ("neon-projects", {"api_key": "synthetic"}, "Authorization", "Bearer synthetic"),
-    ("postman-collections", {"api_key": "synthetic"}, "Authorization", "Bearer synthetic"),
+    ("postman-collections", {"api_key": "synthetic"}, "X-API-Key", "synthetic"),
 ])
 def test_shared_auth_preserves_existing_header_contracts(connector, fields, expected_header, expected_value):
     from mermicorn_token_saver.connector_bridge import CATALOG
     headers = adapters._auth_headers(CATALOG.connectors[connector], fields)
     assert headers[expected_header] == expected_value
     assert expected_header not in adapters._auth_headers(CATALOG.connectors[connector], {})
+
+def test_sentry_uses_org_scoped_read_api_not_dsn(monkeypatch):
+    calls = []
+    def fetch(url, **kwargs):
+        calls.append((url, kwargs))
+        return 200, {}, b"[]"
+    monkeypatch.setattr(adapters, "_fetch", fetch)
+    assert execute_read("sentry-issues", input={"dsn": "synthetic"}).degraded
+    assert calls == []
+    result = execute_read("sentry-issues", input={
+        "token": "synthetic", "organization_id_or_slug": "test-org", "project": [1, 2],
+    })
+    assert result.result_state == "success"
+    url, kw = calls[0]
+    assert urlsplit(url).path == "/api/0/organizations/test-org/issues/"
+    assert parse_qs(urlsplit(url).query) == {"project": ["1", "2"]}
+    assert kw["headers"]["Authorization"] == "Bearer synthetic"
+    assert "synthetic" not in url
+
+
+def test_postman_uses_key_header_and_never_query_credentials(monkeypatch):
+    calls = []
+    def fetch(url, **kwargs):
+        calls.append((url, kwargs))
+        return 200, {}, b'{"collections":[]}'
+    monkeypatch.setattr(adapters, "_fetch", fetch)
+    result = execute_read("postman-collections", input={"api_key": "synthetic", "limit": 3})
+    assert result.result_state == "success"
+    url, kw = calls[0]
+    assert url == "https://api.postman.com/collections?limit=3"
+    assert kw["headers"]["X-API-Key"] == "synthetic"
+    assert "Authorization" not in kw["headers"]
