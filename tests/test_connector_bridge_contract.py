@@ -188,3 +188,19 @@ def test_unicode_digest_format_is_explicit_and_order_independent():
     b = {"a": "é", "z": "雪"}
     assert canonical_json(a) == '{"a":"é","z":"雪"}'
     assert material_sha256(a) == material_sha256(b)
+
+@pytest.mark.parametrize("connector,fields,expected_header,expected_value", [
+    ("supabase-health", {"api_key": "synthetic"}, "Authorization", "Bearer synthetic"),
+    ("stripe-checkout-sessions", {"secret_key": "synthetic"}, "Authorization", "Bearer synthetic"),
+    ("linear-issues", {"api_key": "synthetic"}, "Authorization", "synthetic"),
+    ("github-repos", {"token": "synthetic"}, "Authorization", "token synthetic"),
+    ("vercel-deployments", {"token": "synthetic"}, "Authorization", "Bearer synthetic"),
+    ("sentry-issues", {"dsn": "synthetic"}, "X-Sentry-Auth", "Sentry sentry_key=synthetic"),
+    ("neon-projects", {"api_key": "synthetic"}, "Authorization", "Bearer synthetic"),
+    ("postman-collections", {"api_key": "synthetic"}, "Authorization", "Bearer synthetic"),
+])
+def test_shared_auth_preserves_existing_header_contracts(connector, fields, expected_header, expected_value):
+    from mermicorn_token_saver.connector_bridge import CATALOG
+    headers = adapters._auth_headers(CATALOG.connectors[connector], fields)
+    assert headers[expected_header] == expected_value
+    assert expected_header not in adapters._auth_headers(CATALOG.connectors[connector], {})

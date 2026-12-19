@@ -97,7 +97,7 @@ def _auth_headers(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, str
     """Build authorization headers without embedding credentials in source."""
     headers: dict[str, str] = {"Accept": "application/json"}
     cred_key = _CREDENTIAL_KEYS.get(entry.auth)
-    if cred_key and cred_key in input:
+    if cred_key and input.get(cred_key):
         token = str(input[cred_key])
         if entry.id == "linear-issues":
             # Linear personal API keys are sent without the OAuth Bearer prefix.
@@ -105,7 +105,8 @@ def _auth_headers(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, str
         elif entry.auth == "api_key" or entry.auth == "secret_key":
             headers["Authorization"] = f"Bearer {token}"
         elif entry.auth == "token":
-            headers["Authorization"] = f"token {token}"
+            scheme = "Bearer" if entry.id == "vercel-deployments" else "token"
+            headers["Authorization"] = f"{scheme} {token}"
         elif entry.auth == "dsn":
             headers["X-Sentry-Auth"] = f"Sentry sentry_key={token}"
     return headers
