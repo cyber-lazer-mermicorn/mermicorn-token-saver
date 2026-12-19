@@ -5,7 +5,8 @@ with a SHA-256 content digest and never stores material.
 """
 
 from .adapters import ADAPTERS
-from .catalog import CATALOG, PROFILES, SECURITY_RULES, load_catalog
+from . import catalog as _catalog
+from .catalog import CatalogError, get_catalog, load_catalog
 from .dispatch import BridgeError, ReadResult, execute_read
 from .receipts import (
     SCHEMA_VERSION,
@@ -17,6 +18,12 @@ from .receipts import (
     validate_read_receipt,
 )
 
+def __getattr__(name: str):
+    if name in {"CATALOG", "PROFILES", "SECURITY_RULES"}:
+        return getattr(_catalog, name)
+    raise AttributeError(name)
+
+
 __all__ = [
     "ADAPTERS",
     "CATALOG",
@@ -24,6 +31,8 @@ __all__ = [
     "SCHEMA_VERSION",
     "SECURITY_RULES",
     "BridgeError",
+    "CatalogError",
+    "get_catalog",
     "ReadReceipt",
     "ReadResult",
     "ReceiptError",

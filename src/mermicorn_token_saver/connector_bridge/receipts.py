@@ -11,7 +11,7 @@ Security posture:
     * ``result_state`` is restricted to ``success`` or ``error``.
     * ``external_action_authorized`` is always ``False`` for reads.
     * ``material_sha256`` digests only the material (input + result),
-      never credentials.
+      excluding the recognized credential input fields at dispatch.
     * Error-state receipts are produced for failed reads so failures
       are auditable too.
 
@@ -48,6 +48,7 @@ class ReceiptError(Exception):
 def canonical_json(value: Any) -> str:
     """Serialize *value* to canonical JSON with sorted keys.
 
+    This format uses UTF-8 and explicit ensure_ascii=False across environments.
     Canonical JSON is deterministic: keys are sorted recursively and
     whitespace is minimized so the same value always produces the same
     byte string. This is what gets hashed for ``material_sha256``.
@@ -65,8 +66,7 @@ def material_sha256(material: Any) -> str:
 
 def _now_rfc3339() -> str:
     """Return the current UTC time as an RFC3339 timestamp with 'Z' suffix."""
-    now = time.gmtime()
-    return time.strftime("%Y-%m-%dT%H:%M:%S", now) + ".000Z"
+    return _dt.datetime.now(_dt.UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _parse_rfc3339(value: str) -> float:

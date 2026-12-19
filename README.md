@@ -81,3 +81,5 @@ Wire as:
 | MCP | Stdio tools, zero hard deps |
 
 Proprietary — All Rights Reserved. See RIGHTS.md.
+
+Connector read contracts: Supabase health requires `api_key`, `project_id`, and `services` (string or list). Linear issues uses a personal `api_key` with optional `first` (1–100, default 5) and `after` cursor; it returns `page_info` and fails closed on GraphQL errors. The receipt uses canonical UTF-8 JSON and an unkeyed SHA-256 digest, not a cryptographic signature. Known credential inputs are excluded; provider result data remains part of the digest. Do not supply secrets in query parameters or provider material. No authenticated provider requests are made by the test suite.

@@ -15,15 +15,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from .adapters import _CREDENTIAL_KEYS, read_connector
-from .catalog import ConnectorEntry, load_catalog
+from .catalog import ConnectorEntry, get_catalog
 from .receipts import (
     ReceiptError,
+    _parse_rfc3339,
     build_read_receipt,
     validate_read_receipt,
 )
-
-CATALOG = load_catalog()
-
 
 class BridgeError(Exception):
     """Raised when a bridge read cannot be completed."""
@@ -70,7 +68,7 @@ def execute_read(
             the receipt cannot be built/validated.
     """
     if catalog is None:
-        catalog = CATALOG
+        catalog = get_catalog()
 
     entry: ConnectorEntry | None = catalog.connectors.get(connector_id)
     if entry is None:
@@ -109,7 +107,7 @@ def execute_read(
         )
         receipt_dict = receipt.to_dict()
         if now is not None:
-            receipt_dict["age_seconds"] = now - _parse_ts(receipt.timestamp)
+            receipt_dict["age_seconds"] = now - _parse_rfc3339(receipt.timestamp)
         validate_read_receipt(receipt_dict, now=now)
     except ReceiptError as exc:
         raise BridgeError(f"receipt attestation failed: {exc}") from exc
@@ -136,14 +134,3 @@ def _is_degraded(entry: ConnectorEntry, data: Any) -> bool:
             return True
     return False
 
-
-def _parse_ts(timestamp: str) -> float:
-    import datetime as _dt
-
-    text = timestamp.strip()
-    if text.endswith("Z"):
-        text = text[:-1] + "+00:00"
-    dt = _dt.datetime.fromisoformat(text)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=_dt.UTC)
-    return dt.timestamp()

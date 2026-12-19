@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 CATALOG_PATH = Path(__file__).parent / "catalog.json"
+
+
+class CatalogError(ValueError):
+    """A connector catalog is missing, unreadable, or invalid."""
 
 
 @dataclass(frozen=True)
@@ -85,7 +90,12 @@ class Catalog:
 
     @classmethod
     def load(cls, path: Path = CATALOG_PATH) -> Catalog:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise CatalogError("connector catalog could not be loaded") from exc
+        if not isinstance(raw, dict) or not isinstance(raw.get("connectors"), list):
+            raise CatalogError("invalid connector catalog structure")
         connectors = {
             entry.id: entry
             for entry in (
@@ -109,10 +119,20 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     return Catalog.load(path)
 
 
-# Eagerly loaded module-level catalog (importable as ``CATALOG``).
-CATALOG = load_catalog()
-PROFILES = CATALOG.profiles
-SECURITY_RULES = CATALOG.security_rules
+@lru_cache(maxsize=1)
+def get_catalog() -> Catalog:
+    """Load the installed default catalog only when a consumer requests it."""
+    return load_catalog()
+
+
+def __getattr__(name: str) -> Any:
+    if name == "CATALOG":
+        return get_catalog()
+    if name == "PROFILES":
+        return get_catalog().profiles
+    if name == "SECURITY_RULES":
+        return get_catalog().security_rules
+    raise AttributeError(name)
 
 __all__ = [
     "CATALOG",
@@ -120,6 +140,8 @@ __all__ = [
     "PROFILES",
     "SECURITY_RULES",
     "Catalog",
+    "CatalogError",
+    "get_catalog",
     "ConnectorEntry",
     "ProfileEntry",
     "SecurityRules",

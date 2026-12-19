@@ -26,6 +26,10 @@ class AdapterError(Exception):
     """Raised when an adapter cannot complete a read."""
 
 
+class AdapterTransportError(AdapterError):
+    """The request could not reach or read from the provider."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Do not forward provider credentials to a redirect destination."""
 
@@ -57,7 +61,7 @@ def _fetch(
                 raise AdapterError("provider redirect refused") from exc
             return exc.code, dict(exc.headers), b""
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise AdapterError("provider transport failed") from exc
+        raise AdapterTransportError("provider transport failed") from exc
 
 
 def _json_body(body: bytes) -> Any:
@@ -95,7 +99,10 @@ def _auth_headers(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, str
     cred_key = _CREDENTIAL_KEYS.get(entry.auth)
     if cred_key and cred_key in input:
         token = str(input[cred_key])
-        if entry.auth == "api_key" or entry.auth == "secret_key":
+        if entry.id == "linear-issues":
+            # Linear personal API keys are sent without the OAuth Bearer prefix.
+            headers["Authorization"] = token
+        elif entry.auth == "api_key" or entry.auth == "secret_key":
             headers["Authorization"] = f"Bearer {token}"
         elif entry.auth == "token":
             headers["Authorization"] = f"token {token}"
@@ -152,9 +159,7 @@ def _stripe_checkout_sessions(
             "sessions": [],
         }
     url = _build_url(entry, input)
-    status, _headers, body = _fetch(
-        url, headers={"Authorization": f"Bearer {secret_key}"}
-    )
+    status, _headers, body = _fetch(url, headers=_auth_headers(entry, input))
     if status >= 400:
         raise AdapterError(f"stripe checkout sessions returned HTTP {status}")
     payload = _json_body(body) or {}
@@ -176,37 +181,50 @@ def _linear_issues(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, An
             "issues": [],
         }
     url = entry.endpoint
-    query = "{ issues(first: 5) { nodes { id identifier title priority { level } } } }"
-    body = json.dumps({"query": query}).encode("utf-8")
-    status, _headers, response = _fetch(
-        url, data=body, method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
+    # GraphQL inputs belong in variables, not URL parameters or query text.
+    first = input.get("first", 5)
+    after = input.get("after")
+    if type(first) is not int or not 1 <= first <= 100:
+        raise AdapterError("invalid Linear page size")
+    if after is not None and (not isinstance(after, str) or not after):
+        raise AdapterError("invalid Linear cursor")
+    if set(input) - {"api_key", "first", "after"}:
+        raise AdapterError("unsupported Linear input")
+    query = (
+        "query Issues($first: Int!, $after: String) { "
+        "issues(first: $first, after: $after) { "
+        "nodes { id identifier title priority state { name } } "
+        "pageInfo { hasNextPage endCursor } } }"
     )
-    if status >= 400:
+    body = json.dumps({"query": query, "variables": {"first": first, "after": after}}).encode("utf-8")
+    headers = _auth_headers(entry, input)
+    headers["Content-Type"] = "application/json"
+    status, _headers, response = _fetch(url, data=body, method="POST", headers=headers)
+    if status != 200:
         raise AdapterError(f"linear issues returned HTTP {status}")
     payload = _json_body(response)
-    issues = (
-        (payload or {}).get("data", {}).get("issues", {}).get("nodes", [])
-        if isinstance(payload, dict)
-        else []
-    )
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise AdapterError("Linear GraphQL response failed")
+    data = payload.get("data")
+    connection = data.get("issues") if isinstance(data, dict) else None
+    if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+        raise AdapterError("invalid Linear issues response")
+    issues = connection["nodes"]
+    page_info = connection.get("pageInfo")
+    if not isinstance(page_info, dict) or type(page_info.get("hasNextPage")) is not bool:
+        raise AdapterError("invalid Linear pagination response")
     return {
         "connector": "linear-issues",
         "status": "ok",
         "issues": issues,
+        "page_info": page_info,
     }
 
 
 def _github_repos(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, Any]:
     url = _build_url(entry, input)
-    headers = {"Accept": "application/vnd.github+json"}
-    token = input.get("token")
-    if token:
-        headers["Authorization"] = f"token {token}"
+    headers = _auth_headers(entry, input)
+    headers["Accept"] = "application/vnd.github+json"
     status, _headers, body = _fetch(url, headers=headers)
     if status >= 400:
         raise AdapterError(f"github repos returned HTTP {status}")
@@ -239,7 +257,7 @@ def _vercel_deployments(entry: ConnectorEntry, input: dict[str, Any]) -> dict[st
             "deployments": [],
         }
     url = _build_url(entry, input)
-    status, _headers, body = _fetch(url, headers={"Authorization": f"Bearer {token}"})
+    status, _headers, body = _fetch(url, headers=_auth_headers(entry, input))
     if status >= 400:
         raise AdapterError(f"vercel deployments returned HTTP {status}")
     payload = _json_body(body) or {}
@@ -262,7 +280,7 @@ def _sentry_issues(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, An
         }
     url = _build_url(entry, input)
     status, _headers, body = _fetch(
-        url, headers={"X-Sentry-Auth": f"Sentry sentry_key={dsn}"}
+        url, headers=_auth_headers(entry, input)
     )
     if status >= 400:
         raise AdapterError(f"sentry issues returned HTTP {status}")
@@ -285,7 +303,7 @@ def _neon_projects(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, An
             "projects": [],
         }
     url = _build_url(entry, input)
-    status, _headers, body = _fetch(url, headers={"Authorization": f"Bearer {api_key}"})
+    status, _headers, body = _fetch(url, headers=_auth_headers(entry, input))
     if status >= 400:
         raise AdapterError(f"neon projects returned HTTP {status}")
     payload = _json_body(body) or {}
@@ -309,7 +327,7 @@ def _postman_collections(
             "collections": [],
         }
     url = _build_url(entry, input)
-    status, _headers, body = _fetch(url, headers={"Authorization": f"Bearer {api_key}"})
+    status, _headers, body = _fetch(url, headers=_auth_headers(entry, input))
     if status >= 400:
         raise AdapterError(f"postman collections returned HTTP {status}")
     payload = _json_body(body) or {}
