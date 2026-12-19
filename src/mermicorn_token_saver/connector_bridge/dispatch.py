@@ -1,7 +1,7 @@
 """Read dispatcher for the token-saver connector bridge.
 
 ``execute_read`` validates a connector against the catalog, runs the
-matching stdlib adapter, and builds + validates a signed receipt for
+matching stdlib adapter, and builds + validates a content-digest receipt for
 every read. Unknown connectors are rejected outright.
 
 All reads are read-only. External writes always require source-bound
@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .adapters import read_connector
+from .adapters import _CREDENTIAL_KEYS, read_connector
 from .catalog import ConnectorEntry, load_catalog
 from .receipts import (
     ReceiptError,
@@ -63,7 +63,7 @@ def execute_read(
 
     Returns:
         A :class:`ReadResult` containing the read data and a validated
-        signed receipt.
+        content-digest receipt.
 
     Raises:
         BridgeError: If the connector is unknown, the read fails, or
@@ -92,11 +92,12 @@ def execute_read(
         data = read_connector(connector_id, entry, input or {})
         degraded = _is_degraded(entry, data)
     except Exception as exc:  # noqa: BLE001 -- degrade gracefully on adapter failure
-        error = f"{type(exc).__name__}: {exc}"
+        error = f"{type(exc).__name__}: connector read failed"
         data = {"connector_id": connector_id, "status": "degraded", "error": error}
         degraded = True
 
-    material = {"input": input, "result": data}
+    material = {"input": {k: v for k, v in input.items() if k not in _CREDENTIAL_KEYS},
+                "result": data}
 
     try:
         receipt = build_read_receipt(

@@ -22,6 +22,9 @@ mermicorn-token-saver = "mermicorn_token_saver.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"mermicorn_token_saver.connector_bridge" = ["catalog.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

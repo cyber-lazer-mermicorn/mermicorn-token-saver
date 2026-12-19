@@ -11,6 +11,7 @@ payload rather than raising. No secrets are ever stored or logged.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,25 +26,38 @@ class AdapterError(Exception):
     """Raised when an adapter cannot complete a read."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Do not forward provider credentials to a redirect destination."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _fetch(
     url: str,
     *,
     headers: dict[str, str] | None = None,
     method: str = "GET",
+    data: bytes | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> tuple[int, dict[str, str], bytes]:
     """Perform an HTTP request using stdlib urllib.
 
     Returns ``(status, headers, body)``.
     """
-    req = urllib.request.Request(url, method=method, headers=headers or {})
+    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             body = resp.read()
             return resp.status, dict(resp.headers), body
     except urllib.error.HTTPError as exc:
-        body = exc.read() or b""
-        return exc.code, dict(exc.headers), body
+        with exc:
+            if 300 <= exc.code < 400:
+                raise AdapterError("provider redirect refused") from exc
+            return exc.code, dict(exc.headers), b""
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise AdapterError("provider transport failed") from exc
 
 
 def _json_body(body: bytes) -> Any:
@@ -55,11 +69,23 @@ def _json_body(body: bytes) -> Any:
 
 def _build_url(entry: ConnectorEntry, input: dict[str, Any]) -> str:
     """Build the request URL from the catalog endpoint and input params."""
-    endpoint = entry.endpoint
-    params = {k: v for k, v in input.items() if k not in _CREDENTIAL_KEYS}
+    consumed: set[str] = set()
+
+    def substitute(match: re.Match[str]) -> str:
+        key = match.group(1)
+        value = input.get(key)
+        if (key in _CREDENTIAL_KEYS or not isinstance(value, str)
+                or not value or value in {".", ".."}):
+            raise AdapterError("missing or invalid path parameter")
+        consumed.add(key)
+        return urllib.parse.quote(value, safe="")
+
+    endpoint = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", substitute, entry.endpoint)
+    params = {k: v for k, v in input.items()
+              if k not in _CREDENTIAL_KEYS and k not in consumed}
     if params:
         separator = "&" if "?" in endpoint else "?"
-        endpoint = f"{endpoint}{separator}{urllib.parse.urlencode(params)}"
+        endpoint = f"{endpoint}{separator}{urllib.parse.urlencode(params, doseq=True)}"
     return endpoint
 
 
@@ -90,12 +116,22 @@ _CREDENTIAL_KEYS = {
 
 
 def _supabase_health(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, Any]:
+    if not input.get("api_key"):
+        return {"connector": "supabase-health", "status": "degraded",
+                "reason": "missing credentials"}
+    project_id = input.get("project_id")
+    if not isinstance(project_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", project_id):
+        raise AdapterError("missing or invalid project_id")
+    services = input.get("services")
+    if not ((isinstance(services, str) and services.strip()) or
+            (isinstance(services, (list, tuple)) and services and
+             all(isinstance(s, str) and s.strip() for s in services))):
+        raise AdapterError("missing or invalid services")
     url = _build_url(entry, input)
-    status, _headers, body = _fetch(url)
-    if status >= 400:
+    status, _headers, body = _fetch(url, headers=_auth_headers(entry, input))
+    if status != 200:
         raise AdapterError(f"supabase health returned HTTP {status}")
     payload = _json_body(body)
-    project_id = input.get("project_id", "unknown")
     return {
         "connector": "supabase-health",
         "project_id": project_id,
@@ -142,21 +178,17 @@ def _linear_issues(entry: ConnectorEntry, input: dict[str, Any]) -> dict[str, An
     url = entry.endpoint
     query = "{ issues(first: 5) { nodes { id identifier title priority { level } } } }"
     body = json.dumps({"query": query}).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
+    status, _headers, response = _fetch(
+        url, data=body, method="POST",
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT) as resp:
-            payload = _json_body(resp.read())
-    except urllib.error.HTTPError as exc:
-        raise AdapterError(f"linear issues returned HTTP {exc.code}") from exc
+    if status >= 400:
+        raise AdapterError(f"linear issues returned HTTP {status}")
+    payload = _json_body(response)
     issues = (
         (payload or {}).get("data", {}).get("issues", {}).get("nodes", [])
         if isinstance(payload, dict)

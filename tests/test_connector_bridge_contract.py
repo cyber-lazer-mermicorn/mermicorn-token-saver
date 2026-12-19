@@ -71,3 +71,45 @@ def test_health_rejects_missing_path_or_services_without_request(monkeypatch):
         result = execute_read("supabase-health", input={"api_key": "synthetic-auth", **fields})
         assert result.result_state == "error"
     assert calls == []
+
+def test_redirect_never_forwards_credentials():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            received.append((self.path, self.headers.get("Authorization")))
+            if self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", "/destination")
+            else:
+                self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(adapters.AdapterError, match="redirect refused"):
+            adapters._fetch(f"http://127.0.0.1:{server.server_port}/start",
+                            headers={"Authorization": "Bearer synthetic"})
+        assert received == [("/start", "Bearer synthetic")]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_error_receipt_does_not_echo_exception_secret(monkeypatch):
+    def fail(*args):
+        raise RuntimeError("synthetic-secret")
+    monkeypatch.setattr(dispatch, "read_connector", fail)
+    result = execute_read("github-repos", input={"token": "synthetic-secret"})
+    assert result.result_state == "error"
+    assert "synthetic-secret" not in repr(result)
+    validate_read_receipt(result.receipt)

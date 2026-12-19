@@ -48,7 +48,7 @@ def test_read_returns_valid_receipt_without_material(monkeypatch):
     from mermicorn_token_saver.connector_bridge import adapters
 
     monkeypatch.setattr(adapters, "_fetch", lambda *args, **kwargs: (200, {}, b"[]"))
-    result = execute_read("supabase-health", input={"project_id": "test-project"})
+    result = execute_read("supabase-health", input={"project_id": "test-project", "services": "db", "api_key": "synthetic"})
     receipt = result.receipt
     assert receipt["schema_version"] == SCHEMA_VERSION
     assert receipt["result_state"] in {"success", "error"}

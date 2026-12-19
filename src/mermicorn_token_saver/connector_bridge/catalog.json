@@ -13,7 +13,7 @@
         "status",
         "uptime"
       ],
-      "requires_credentials": false
+      "requires_credentials": true
     },
     {
       "auth": "secret_key",

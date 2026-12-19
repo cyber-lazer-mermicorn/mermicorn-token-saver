@@ -41,7 +41,7 @@ digest; material is never stored.
 ```python
 from mermicorn_token_saver.connector_bridge import execute_read
 
-result = execute_read("github-repos", input={"repo": "GlacierEQ/monolith"})
+result = execute_read("github-repos", input={"page": 1})
 result.result_state          # "success" or "error"
 result.data["status"]        # degraded when credentials are absent
 result.receipt["material_sha256"]

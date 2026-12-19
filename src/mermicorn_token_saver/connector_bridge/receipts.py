@@ -1,6 +1,6 @@
 """Receipt attestation for token-saver connector bridge reads.
 
-Every read through :mod:`mermicorn_token_saver.connector_bridge.dispatch` produces a signed
+Every read through :mod:`mermicorn_token_saver.connector_bridge.dispatch` produces a content-digest
 JSON receipt. The receipt is canonical JSON (sorted keys), carries an
 RFC3339 timestamp, a SHA-256 digest over the material (the connector
 input + result), and a bounded age so stale receipts cannot be
@@ -58,8 +58,7 @@ def canonical_json(value: Any) -> str:
 def material_sha256(material: Any) -> str:
     """Return the SHA-256 hex digest of the canonical JSON of *material*.
 
-    Only the material (connector input + result) is digested -- never
-    credentials or secrets.
+    Callers must remove credentials before passing material to this function.
     """
     return hashlib.sha256(canonical_json(material).encode("utf-8")).hexdigest()
 
@@ -123,7 +122,7 @@ def build_read_receipt(
     age_seconds: float | None = None,
     external_action_authorized: bool = False,
 ) -> ReadReceipt:
-    """Build a signed read receipt.
+    """Build a content-digest read receipt.
 
     Parameters:
         connector_id: The catalog connector identifier being read.
@@ -175,11 +174,13 @@ def validate_read_receipt(
 ) -> None:
     """Validate a receipt dict or :class:`ReadReceipt`.
 
+    This validates structure and age, not signer identity or the original material.
+
     Checks:
         * ``schema_version`` matches the pinned version.
         * ``result_state`` is ``success`` or ``error``.
         * ``external_action_authorized`` is ``False``.
-        * ``material_sha256`` is present and non-empty.
+        * ``material_sha256`` is a lowercase SHA-256 hex digest.
         * ``timestamp`` is valid RFC3339 and within age bounds:
           ``-clock_skew_tolerance`` to ``+max_age_seconds`` seconds.
 
@@ -206,8 +207,9 @@ def validate_read_receipt(
         raise ReceiptError("external_action_authorized must be False for reads")
 
     digest = data.get("material_sha256")
-    if not isinstance(digest, str) or not digest:
-        raise ReceiptError("material_sha256 is missing or empty")
+    if (not isinstance(digest, str) or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)):
+        raise ReceiptError("material_sha256 must be a lowercase SHA-256 hex digest")
 
     timestamp = data.get("timestamp")
     if not isinstance(timestamp, str):
